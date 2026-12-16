@@ -1,0 +1,33 @@
+name: Import website source
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  import:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Expand sanitized source snapshot
+        run: |
+          python3 - <<'PY'
+          import pathlib, zipfile
+          root = pathlib.Path.cwd().resolve()
+          for name in ['source-part-1.zip', 'source-part-2.zip']:
+              with zipfile.ZipFile(name) as archive:
+                  for item in archive.infolist():
+                      target = (root / item.filename).resolve()
+                      if not target.is_relative_to(root) or '.git' in target.relative_to(root).parts:
+                          raise RuntimeError('Unsafe archive path')
+                      if item.is_dir():
+                          target.mkdir(parents=True, exist_ok=True)
+                      else:
+                          target.parent.mkdir(parents=True, exist_ok=True)
+                          target.write_bytes(archive.read(item))
+          PY
+          git rm source-part-1.zip source-part-2.zip .github/workflows/import-source.yml
+          git add .
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Import current arabwomenforwomen.org website source'
+          git push
